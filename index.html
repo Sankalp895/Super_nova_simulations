@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Supernova Simulation — Stellar Evolution Engine</title>
+    <meta name="description"
+        content="Interactive 3D simulation of stellar evolution, supernova explosions, and compact remnant formation using Three.js particle physics.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap"
+        rel="stylesheet">
+    <style>
+        /* ============================================================
+           RESET + CORE
+           ============================================================ */
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background: #000;
+            overflow: hidden;
+            font-family: 'Share Tech Mono', monospace;
+            color: #c0c0c0;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        #hud-top {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 24px;
+            background: linear-gradient(180deg, rgba(0, 0, 0, 0.7) 0%, transparent 100%);
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        #hud-title {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 14px;
+            font-weight: 700;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            color: #00FFFF;
+            text-shadow: 0 0 12px rgba(0, 255, 255, 0.5);
+        }
+
+        #progress-bar {
+            width: 200px;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 2px;
+            overflow: hidden;
+        }
+
+        #progress-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #00FFFF, #FF00FF);
+            border-radius: 2px;
+            transition: width 0.8s ease;
+            box-shadow: 0 0 8px rgba(0, 255, 255, 0.6);
+        }
+
+        /* ============================================================
+           HUD — LEFT PANEL (Controls + Outcome)
+           ============================================================ */
+        #hud-left {
+            position: absolute;
+            top: 60px;
+            left: 20px;
+            width: 240px;
+            z-index: 10;
+        }
+
+        .hud-panel {
+            background: rgba(5, 10, 20, 0.75);
+            border: 1px solid rgba(0, 255, 255, 0.12);
+            border-radius: 6px;
+            padding: 14px 16px;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            margin-bottom: 10px;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.6), inset 0 0 30px rgba(0, 255, 255, 0.02);
+        }
+
+        .hud-panel h3 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            color: #00FFFF;
+            text-shadow: 0 0 6px rgba(0, 255, 255, 0.4);
+            margin-bottom: 10px;
+            padding-bottom: 6px;
+            border-bottom: 1px solid rgba(0, 255, 255, 0.1);
+        }
+
+        /* Mass Slider */
+        #mass-container {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        #mass-slider {
+            flex: 1;
+            height: 4px;
+            -webkit-appearance: none;
+            appearance: none;
+            background: linear-gradient(90deg, #00FF88, #FF00FF);
+            border-radius: 2px;
+            outline: none;
+            cursor: pointer;
+        }
+
+        #mass-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 14px;
+            height: 14px;
+            background: #fff;
+            border-radius: 50%;
+            box-shadow: 0 0 10px rgba(255, 255, 255, 0.8), 0 0 20px rgba(0, 255, 255, 0.4);
+            cursor: pointer;
+        }
+
+        #mass-slider::-moz-range-thumb {
+            width: 14px;
+            height: 14px;
+            background: #fff;
+            border-radius: 50%;
+            box-shadow: 0 0 10px rgba(255, 255, 255, 0.8);
+            cursor: pointer;
+            border: none;
+        }
+
+        #mass-value {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 14px;
+            font-weight: 700;
+            min-width: 70px;
+            text-align: right;
+            color: #fff;
+            text-shadow: 0 0 8px rgba(255, 255, 255, 0.4);
+        }
+
+        /* Outcome Indicators */
+        .outcome-indicator {
+            margin-top: 8px;
+            padding: 6px 10px;
+            border-radius: 4px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 10px;
+            font-weight: 700;
+            text-align: center;
+            letter-spacing: 1px;
+            transition: all 0.4s ease;
+        }
+
+        .outcome-supernova {
+            background: rgba(255, 0, 255, 0.15);
+            border: 1px solid rgba(255, 0, 255, 0.5);
+            color: #FF00FF;
+            text-shadow: 0 0 8px rgba(255, 0, 255, 0.6);
+        }
+
+        .outcome-nebula {
+            background: rgba(0, 255, 136, 0.15);
+            border: 1px solid rgba(0, 255, 136, 0.5);
+            color: #00FF88;
+            text-shadow: 0 0 8px rgba(0, 255, 136, 0.6);
+        }
+
+        .outcome-blackhole {
+            background: rgba(255, 100, 0, 0.15);
+            border: 1px solid rgba(255, 100, 0, 0.5);
+            color: #FF6400;
+            text-shadow: 0 0 8px rgba(255, 100, 0, 0.6);
+        }
+
+        /* Instructions */
+        .instructions {
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+            font-size: 11px;
+            color: rgba(255, 255, 255, 0.45);
+        }
+
+        .instructions p {
+            margin: 3px 0;
+        }
+
+        .instructions strong {
+            color: #00FFFF;
+        }
+
+        /* ============================================================
+           HUD — RIGHT PANEL (Telemetry)
+           ============================================================ */
+        #hud-right {
+            position: absolute;
+            top: 60px;
+            right: 20px;
+            width: 220px;
+            z-index: 10;
+        }
+
+        .telemetry-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 5px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+        }
+
+        .telemetry-row:last-child {
+            border-bottom: none;
+        }
+
+        .telemetry-label {
+            font-size: 9px;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            color: rgba(255, 255, 255, 0.35);
+        }
+
+        .telemetry-value {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 13px;
+            font-weight: 700;
+            color: #00FFFF;
+            text-shadow: 0 0 6px rgba(0, 255, 255, 0.3);
+        }
+
+        #hud-phase {
+            color: #FF00FF;
+            text-shadow: 0 0 6px rgba(255, 0, 255, 0.4);
+        }
+
+        /* ============================================================
+           HUD — BOTTOM (Mission Log)
+           ============================================================ */
+        #hud-bottom {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            right: 20px;
+            max-width: 500px;
+            z-index: 10;
+        }
+
+        #mission-log {
+            max-height: 100px;
+            overflow-y: auto;
+            padding: 10px 14px;
+            font-size: 10px;
+            line-height: 1.6;
+            color: rgba(0, 255, 255, 0.6);
+            scrollbar-width: thin;
+            scrollbar-color: rgba(0, 255, 255, 0.2) transparent;
+        }
+
+        #mission-log::-webkit-scrollbar {
+            width: 3px;
+        }
+
+        #mission-log::-webkit-scrollbar-thumb {
+            background: rgba(0, 255, 255, 0.2);
+            border-radius: 3px;
+        }
+
+        .log-entry {
+            animation: logFadeIn 0.3s ease-out;
+        }
+
+        @keyframes logFadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(5px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        #scanlines {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: repeating-linear-gradient(0deg,
+                    transparent,
+                    transparent 2px,
+                    rgba(0, 255, 255, 0.008) 2px,
+                    rgba(0, 255, 255, 0.008) 4px);
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        /* ============================================================
+           CORNER DECORATIONS (Sci-fi Frame)
+           ============================================================ */
+        .corner {
+            position: fixed;
+            width: 40px;
+            height: 40px;
+            border-color: rgba(0, 255, 255, 0.15);
+            border-style: solid;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        .corner-tl {
+            top: 8px;
+            left: 8px;
+            border-width: 2px 0 0 2px;
+        }
+
+        .corner-tr {
+            top: 8px;
+            right: 8px;
+            border-width: 2px 2px 0 0;
+        }
+
+        .corner-bl {
+            bottom: 8px;
+            left: 8px;
+            border-width: 0 0 2px 2px;
+        }
+
+        .corner-br {
+            bottom: 8px;
+            right: 8px;
+            border-width: 0 2px 2px 0;
+        }
+
+        /* ============================================================
+           RESPONSIVE
+           ============================================================ */
+        @media (max-width: 768px) {
+            #hud-right {
+                display: none;
+            }
+
+            #hud-left {
+                width: 200px;
+            }
+
+            #hud-title {
+                font-size: 11px;
+            }
+        }
+    </style>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/examples/jsm/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+
+<body>
+    <!-- CANVAS -->
+    <canvas id="simulation-canvas"></canvas>
+
+    <!-- SCAN LINES OVERLAY -->
+    <div id="scanlines"></div>
+
+    <!-- CORNER DECORATIONS -->
+    <div class="corner corner-tl"></div>
+    <div class="corner corner-tr"></div>
+    <div class="corner corner-bl"></div>
+    <div class="corner corner-br"></div>
+
+    <!-- TOP BAR -->
+    <div id="hud-top">
+        <div id="hud-title">⟐ STELLAR EVOLUTION ENGINE</div>
+        <div id="progress-bar">
+            <div id="progress-fill"></div>
+        </div>
+    </div>
+
+    <!-- LEFT PANEL — Controls -->
+    <div id="hud-left">
+        <div class="hud-panel">
+            <h3>Stellar Configuration</h3>
+            <div id="mass-container">
+                <input type="range" id="mass-slider" min="1.0" max="25.0" step="0.1" value="10.0">
+                <span id="mass-value">10.0 M☉</span>
+            </div>
+            <div id="outcome-indicator" class="outcome-indicator outcome-supernova">
+                ⚡ SUPERNOVA → PULSAR
+            </div>
+            <div class="instructions">
+                <p><strong>SPACE</strong> — Begin Evolution</p>
+                <p><strong>R</strong> — Reset Simulation</p>
+                <p><strong>DRAG</strong> — Orbit Camera</p>
+                <p><strong>SCROLL</strong> — Zoom</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- RIGHT PANEL — Telemetry -->
+    <div id="hud-right">
+        <div class="hud-panel">
+            <h3>Telemetry</h3>
+            <div class="telemetry-row">
+                <span class="telemetry-label">Phase</span>
+                <span class="telemetry-value" id="hud-phase">MAIN SEQUENCE</span>
+            </div>
+            <div class="telemetry-row">
+                <span class="telemetry-label">Core Temp</span>
+                <span class="telemetry-value" id="hud-temp">5,778 K</span>
+            </div>
+            <div class="telemetry-row">
+                <span class="telemetry-label">Density</span>
+                <span class="telemetry-value" id="hud-density">1.4 g/cm³</span>
+            </div>
+            <div class="telemetry-row">
+                <span class="telemetry-label">Avg. Velocity</span>
+                <span class="telemetry-value" id="hud-velocity">0.0 km/s</span>
+            </div>
+            <div class="telemetry-row">
+                <span class="telemetry-label">Gravity</span>
+                <span class="telemetry-value" id="hud-gravity">15.0 G</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- BOTTOM — Mission Log -->
+    <div id="hud-bottom">
+        <div class="hud-panel">
+            <h3>Mission Log</h3>
+            <div id="mission-log"></div>
+        </div>
+    </div>
+
+    <script type="module" src="main.js"></script>
+</body>
+
+</html>
